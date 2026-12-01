@@ -36,3 +36,7 @@ src/routeTree.gen.ts
 
 # wrangler build output
 .wrangler/
+
+# Local (dev-only) accounts — the JSON user store. Never commit: it holds
+# password hashes for throwaway dev accounts.
+data/local-users.json

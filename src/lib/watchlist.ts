@@ -5,6 +5,7 @@ import { getStock } from "./market/data";
 import { getLTP } from "./market/history";
 import { formatINR } from "./finance/format";
 import { getSessionUserId, getSupabase } from "@/lib/supabase";
+import { getLocalSessionUser } from "@/lib/local-auth/session";
 import { FINVERSE_QUERY_DEFAULTS } from "./query";
 
 /**
@@ -80,11 +81,28 @@ function isAlertDirection(v: unknown): v is AlertKind {
   return v === "above" || v === "below";
 }
 
-/** Signed-in user id, or a clear error when there is no session. */
+/**
+ * Signed-in user id, or a clear error when there is no session.
+ * Local (dev-only) accounts have no Supabase identity, so writers refuse
+ * with a clear message. Readers use `requireReadUserId()` below.
+ */
 async function requireUserId(): Promise<string> {
   // Session-storage read, no /auth/v1/user round-trip (see getSessionUserId):
   // the old network call timed out on slow connections and every watchlist
   // load failed before the table query even ran.
+  if (getLocalSessionUser()) {
+    throw new Error("Local accounts are read-only — nothing is saved.");
+  }
+  return getSessionUserId();
+}
+
+/**
+ * Read-side user id. Returns `null` for local (dev-only) sessions so
+ * readers can resolve empty (a fresh account's empty state) instead of
+ * throwing — every reader below early-returns `[]` on `null`.
+ */
+async function requireReadUserId(): Promise<string | null> {
+  if (getLocalSessionUser()) return null;
   return getSessionUserId();
 }
 
@@ -107,7 +125,8 @@ let cachedEntries: WatchlistEntry[] = [];
 /** Load the signed-in user's watchlist with its alerts (oldest first). New users get []. */
 export async function fetchWatchlist(): Promise<WatchlistEntry[]> {
   const supabase = getSupabase();
-  const userId = await requireUserId();
+  const userId = await requireReadUserId();
+  if (userId === null) return [];
 
   const { data: itemRows, error: itemsError } = await supabase
     .from("watchlist_items")
@@ -189,7 +208,8 @@ export async function removeWatchlistItem(symbol: string): Promise<void> {
 /** Load the signed-in user's price alerts as a flat list (oldest first). */
 export async function fetchPriceAlerts(): Promise<PriceAlert[]> {
   const supabase = getSupabase();
-  const userId = await requireUserId();
+  const userId = await requireReadUserId();
+  if (userId === null) return [];
   const { data, error } = await supabase
     .from("price_alerts")
     .select("id,user_id,symbol,target_price_paise,direction,created_at")

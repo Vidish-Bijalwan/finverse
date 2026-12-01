@@ -35,6 +35,10 @@ import { Route as ApiRazorpayWebhookRouteImport } from './routes/api.razorpay-we
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as AuthResetPasswordRouteImport } from './routes/auth.reset-password'
 import { Route as StocksSymbolRouteImport } from './routes/stocks.$symbol'
+import { Route as ApiLocalAuthLoginRouteImport } from './routes/api.local-auth.login'
+import { Route as ApiLocalAuthLogoutRouteImport } from './routes/api.local-auth.logout'
+import { Route as ApiLocalAuthSessionRouteImport } from './routes/api.local-auth.session'
+import { Route as ApiLocalAuthSignupRouteImport } from './routes/api.local-auth.signup'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -166,6 +170,26 @@ const StocksSymbolRoute = StocksSymbolRouteImport.update({
   path: '/stocks/$symbol',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLocalAuthLoginRoute = ApiLocalAuthLoginRouteImport.update({
+  id: '/api/local-auth/login',
+  path: '/api/local-auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLocalAuthLogoutRoute = ApiLocalAuthLogoutRouteImport.update({
+  id: '/api/local-auth/logout',
+  path: '/api/local-auth/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLocalAuthSessionRoute = ApiLocalAuthSessionRouteImport.update({
+  id: '/api/local-auth/session',
+  path: '/api/local-auth/session',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLocalAuthSignupRoute = ApiLocalAuthSignupRouteImport.update({
+  id: '/api/local-auth/signup',
+  path: '/api/local-auth/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -194,6 +218,10 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/stocks/$symbol': typeof StocksSymbolRoute
+  '/api/local-auth/login': typeof ApiLocalAuthLoginRoute
+  '/api/local-auth/logout': typeof ApiLocalAuthLogoutRoute
+  '/api/local-auth/session': typeof ApiLocalAuthSessionRoute
+  '/api/local-auth/signup': typeof ApiLocalAuthSignupRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -222,6 +250,10 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/stocks/$symbol': typeof StocksSymbolRoute
+  '/api/local-auth/login': typeof ApiLocalAuthLoginRoute
+  '/api/local-auth/logout': typeof ApiLocalAuthLogoutRoute
+  '/api/local-auth/session': typeof ApiLocalAuthSessionRoute
+  '/api/local-auth/signup': typeof ApiLocalAuthSignupRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -251,6 +283,10 @@ export interface FileRoutesById {
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/stocks/$symbol': typeof StocksSymbolRoute
+  '/api/local-auth/login': typeof ApiLocalAuthLoginRoute
+  '/api/local-auth/logout': typeof ApiLocalAuthLogoutRoute
+  '/api/local-auth/session': typeof ApiLocalAuthSessionRoute
+  '/api/local-auth/signup': typeof ApiLocalAuthSignupRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -281,6 +317,10 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/reset-password'
     | '/stocks/$symbol'
+    | '/api/local-auth/login'
+    | '/api/local-auth/logout'
+    | '/api/local-auth/session'
+    | '/api/local-auth/signup'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -309,6 +349,10 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/reset-password'
     | '/stocks/$symbol'
+    | '/api/local-auth/login'
+    | '/api/local-auth/logout'
+    | '/api/local-auth/session'
+    | '/api/local-auth/signup'
   id:
     | '__root__'
     | '/'
@@ -337,6 +381,10 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/auth/reset-password'
     | '/stocks/$symbol'
+    | '/api/local-auth/login'
+    | '/api/local-auth/logout'
+    | '/api/local-auth/session'
+    | '/api/local-auth/signup'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -366,6 +414,10 @@ export interface RootRouteChildren {
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthResetPasswordRoute: typeof AuthResetPasswordRoute
   StocksSymbolRoute: typeof StocksSymbolRoute
+  ApiLocalAuthLoginRoute: typeof ApiLocalAuthLoginRoute
+  ApiLocalAuthLogoutRoute: typeof ApiLocalAuthLogoutRoute
+  ApiLocalAuthSessionRoute: typeof ApiLocalAuthSessionRoute
+  ApiLocalAuthSignupRoute: typeof ApiLocalAuthSignupRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -552,6 +604,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StocksSymbolRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/local-auth/login': {
+      id: '/api/local-auth/login'
+      path: '/api/local-auth/login'
+      fullPath: '/api/local-auth/login'
+      preLoaderRoute: typeof ApiLocalAuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/local-auth/logout': {
+      id: '/api/local-auth/logout'
+      path: '/api/local-auth/logout'
+      fullPath: '/api/local-auth/logout'
+      preLoaderRoute: typeof ApiLocalAuthLogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/local-auth/session': {
+      id: '/api/local-auth/session'
+      path: '/api/local-auth/session'
+      fullPath: '/api/local-auth/session'
+      preLoaderRoute: typeof ApiLocalAuthSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/local-auth/signup': {
+      id: '/api/local-auth/signup'
+      path: '/api/local-auth/signup'
+      fullPath: '/api/local-auth/signup'
+      preLoaderRoute: typeof ApiLocalAuthSignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -582,6 +662,10 @@ const rootRouteChildren: RootRouteChildren = {
   AuthCallbackRoute: AuthCallbackRoute,
   AuthResetPasswordRoute: AuthResetPasswordRoute,
   StocksSymbolRoute: StocksSymbolRoute,
+  ApiLocalAuthLoginRoute: ApiLocalAuthLoginRoute,
+  ApiLocalAuthLogoutRoute: ApiLocalAuthLogoutRoute,
+  ApiLocalAuthSessionRoute: ApiLocalAuthSessionRoute,
+  ApiLocalAuthSignupRoute: ApiLocalAuthSignupRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
