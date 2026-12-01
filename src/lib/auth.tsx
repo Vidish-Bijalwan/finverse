@@ -12,12 +12,22 @@ import type { User } from "@supabase/supabase-js";
 
 import { getSupabase, type Profile } from "./supabase";
 import { validatePassword } from "./auth/password-policy";
+import {
+  fetchLocalSession,
+  getLocalSessionUser,
+  isLocalAuthEnabled,
+  localSignIn,
+  localSignOut,
+  localSignUp,
+  setLocalSessionUser,
+  type LocalSessionUser,
+} from "./local-auth/session";
 
 interface AuthContextValue {
   user: User | null;
   profile: Profile | null;
   loading: boolean;
-  signUp: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string, name?: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -61,6 +71,42 @@ function recordSignupAttempt(): void {
 }
 
 /** Fetch the profiles row for `userId`, creating one if it doesn't exist. */
+
+/**
+ * Local (dev-only) accounts have no Supabase identity, so the provider
+ * synthesizes the shapes the rest of the app reads (`user.id`,
+ * `user.email`, `profile.onboarding_completed`). A local profile is
+ * complete by construction — onboarding writes to Supabase, so local
+ * users skip it.
+ */
+function toSupabaseUser(local: LocalSessionUser): User {
+  const now = new Date().toISOString();
+  return {
+    id: `local:${local.id}`,
+    aud: "authenticated",
+    role: "authenticated",
+    email: local.email,
+    email_confirmed_at: now,
+    phone: "",
+    app_metadata: { provider: "local" },
+    user_metadata: { full_name: local.name },
+    created_at: now,
+    updated_at: now,
+  };
+}
+
+function toLocalProfile(local: LocalSessionUser): Profile {
+  return {
+    id: `local:${local.id}`,
+    email: local.email,
+    full_name: local.name,
+    avatar_url: null,
+    bio: null,
+    phone: null,
+    onboarding_completed: true,
+  };
+}
+
 async function ensureProfile(
   userId: string,
   email: string | undefined | null,
@@ -127,6 +173,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     (async () => {
       try {
+        // Local (dev-only) accounts first: a valid local session signs the
+        // user in without Supabase at all, so the app works before Google /
+        // Supabase is configured. Supabase init is skipped entirely.
+        if (isLocalAuthEnabled()) {
+          const local = await fetchLocalSession().catch(() => null);
+          if (local && mountedRef.current) {
+            setUser(toSupabaseUser(local));
+            setProfile(toLocalProfile(local));
+            setLoading(false);
+            return;
+          }
+        }
         const supabase = getSupabase();
         const {
           data: { session },
@@ -164,10 +222,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string) => {
-    // Policy first — never burn a Supabase signup on a weak password.
+  const signUp = useCallback(async (email: string, password: string, name?: string) => {
+    // Policy first — never burn a signup on a weak password.
     const policyError = validatePassword(password);
     if (policyError) throw new Error(policyError);
+    // Local (dev-only) accounts: same email + password form, stored in the
+    // local JSON DB instead of Supabase. The name is required locally
+    // (the login page only asks for it in local mode).
+    if (isLocalAuthEnabled()) {
+      const trimmedName = (name ?? "").trim();
+      if (!trimmedName) throw new Error("Enter your name.");
+      const local = await localSignUp(trimmedName, email, password);
+      setUser(toSupabaseUser(local));
+      setProfile(toLocalProfile(local));
+      return;
+    }
     // Throttle second — never hit Supabase when the window is exhausted.
     if (readSignupAttempts().length >= SIGNUP_ATTEMPT_LIMIT) {
       throw new Error("Too many signup attempts — try again in a few minutes.");
@@ -181,6 +250,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
+    if (isLocalAuthEnabled()) {
+      const local = await localSignIn(email, password);
+      setUser(toSupabaseUser(local));
+      setProfile(toLocalProfile(local));
+      return;
+    }
     const supabase = getSupabase();
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw new Error(error.message || "Sign in failed. Please try again.");
@@ -196,6 +271,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // A local session signs out locally (no Supabase call — there is no
+    // Supabase session to kill, and Supabase may not even be configured).
+    if (getLocalSessionUser()) {
+      await localSignOut();
+      setLocalSessionUser(null);
+      setUser(null);
+      setProfile(null);
+      return;
+    }
     const supabase = getSupabase();
     const { error } = await supabase.auth.signOut();
     if (error) throw new Error(error.message || "Sign out failed. Please try again.");

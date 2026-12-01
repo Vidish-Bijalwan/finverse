@@ -33,6 +33,7 @@
 // integration time. This import is intentional even though the module does
 // not exist yet in this workdir.
 import { getSessionUserId, getSupabase } from "@/lib/supabase";
+import { getLocalSessionUser } from "@/lib/local-auth/session";
 import type {
   Account,
   AccountType,
@@ -90,13 +91,34 @@ export interface AccountSummary {
 
 // ---- internal: auth + query plumbing ----
 
-/** Current user id; throws a clear error when there is no signed-in user. */
+/**
+ * Current user id; throws a clear error when there is no signed-in user.
+ *
+ * Local (dev-only) accounts have no Supabase identity, so every WRITER
+ * refuses with a clear message instead of failing on RLS. Readers use
+ * `readUid()` below, which resolves empty instead of throwing.
+ */
 async function uid(): Promise<string> {
   // Resolved from the local session (no network round-trip) — see
   // getSessionUserId. Every data function calls this, so an extra
   // /auth/v1/user request per call used to saturate the browser's
   // per-origin connection pool and trip the request timeout on slow
   // networks, which read as endless loading.
+  if (getLocalSessionUser()) {
+    throw new Error("Local accounts are read-only — nothing is saved.");
+  }
+  return getSessionUserId();
+}
+
+/**
+ * Read-side user id: the local user's id when a local (dev-only) session
+ * is active, the Supabase id otherwise. Returns `null` for local sessions
+ * so readers can resolve empty (a fresh account's empty state) instead of
+ * throwing — every reader below early-returns `[]` on `null`.
+ */
+async function readUid(): Promise<string | null> {
+  const local = getLocalSessionUser();
+  if (local) return null;
   return getSessionUserId();
 }
 
@@ -423,7 +445,8 @@ function monthRange(month: string): { from: string; to: string } {
 
 /** All transactions, newest first; optional "YYYY-MM" filter on the date. */
 export async function fetchTransactions(month?: string): Promise<Transaction[]> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return [];
   const sb = getSupabase();
   let q = sb
     .from("transactions")
@@ -559,7 +582,8 @@ export async function transferBetweenAccounts(input: {
 // ---- Budgets ----
 
 export async function fetchBudgets(month: string): Promise<Budget[]> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return [];
   const sb = getSupabase();
   const { data, error } = await sb
     .from("budgets")
@@ -572,7 +596,8 @@ export async function fetchBudgets(month: string): Promise<Budget[]> {
 }
 
 async function fetchAllBudgets(): Promise<Budget[]> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return [];
   const sb = getSupabase();
   const { data, error } = await sb
     .from("budgets")
@@ -614,7 +639,8 @@ export async function setBudget(input: {
 // ---- Bills ----
 
 export async function fetchBills(): Promise<Bill[]> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return [];
   const sb = getSupabase();
   const { data, error } = await sb.from("bills").select().eq("user_id", userId).order("due_day");
   if (error) throw error;
@@ -733,7 +759,8 @@ export async function deleteBill(id: string): Promise<boolean> {
 // ---- Goals ----
 
 export async function fetchGoals(): Promise<Goal[]> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return [];
   const sb = getSupabase();
   const { data, error } = await sb.from("goals").select().eq("user_id", userId).order("created_at");
   if (error) throw error;
@@ -848,7 +875,8 @@ export async function addFundsToGoal(
 // ---- Holdings ----
 
 export async function fetchHoldings(): Promise<Holding[]> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return [];
   const sb = getSupabase();
   const { data, error } = await sb.from("holdings").select().eq("user_id", userId).order("symbol");
   if (error) throw error;
@@ -918,7 +946,8 @@ export async function deleteHolding(id: string): Promise<boolean> {
 // ---- Accounts ----
 
 export async function fetchAccounts(): Promise<Account[]> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return [];
   const sb = getSupabase();
   const { data, error } = await sb
     .from("accounts")
@@ -1090,7 +1119,8 @@ export async function fetchAccountSummaries(): Promise<AccountSummary[]> {
 // ---- Custom categories ----
 
 export async function fetchCustomCategories(): Promise<CustomCategory[]> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return [];
   const sb = getSupabase();
   const { data, error } = await sb
     .from("custom_categories")
@@ -1180,7 +1210,8 @@ export async function deleteCustomCategory(id: string): Promise<boolean> {
 // ---- Recurring rules ----
 
 export async function fetchRecurringRules(): Promise<RecurringRule[]> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return [];
   const sb = getSupabase();
   const { data, error } = await sb
     .from("recurring_rules")
@@ -1306,7 +1337,8 @@ export async function setRecurringRulePaused(
  * advance last_posted_date_iso. Never double-posts.
  */
 export async function ensureRecurringPosted(): Promise<void> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return;
   const sb = getSupabase();
   const today = todayISO();
   const now = new Date().toISOString();
@@ -1369,7 +1401,8 @@ export async function ensureRecurringPosted(): Promise<void> {
 
 /** Every distinct tag used across transactions, sorted alphabetically. */
 export async function fetchAllTags(): Promise<string[]> {
-  const userId = await uid();
+  const userId = await readUid();
+  if (userId === null) return [];
   const sb = getSupabase();
   const { data, error } = await sb.from("transactions").select("tags").eq("user_id", userId);
   if (error) throw error;

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth";
+import { isLocalAuthEnabled, isSupabaseConfigured } from "@/lib/local-auth/session";
 import { pressable, Sparkline } from "@/components/fv";
 import { AmbientOrbs } from "@/components/auth/AmbientOrbs";
 
@@ -58,15 +59,21 @@ function AuthForm({
   showForgotLink?: boolean;
 }) {
   const { signIn, signUp } = useAuth();
+  const localAuth = isLocalAuthEnabled();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    email?: string;
+    password?: string;
+  }>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [signedUp, setSignedUp] = useState(false);
 
-  const clearFieldError = (field: "email" | "password") =>
+  const clearFieldError = (field: "name" | "email" | "password") =>
     setFieldErrors((prev) => {
       const next = { ...prev };
       delete next[field];
@@ -74,7 +81,10 @@ function AuthForm({
     });
 
   const validate = () => {
-    const errors: { email?: string; password?: string } = {};
+    const errors: { name?: string; email?: string; password?: string } = {};
+    if (mode === "signup" && localAuth && !name.trim()) {
+      errors.name = "Enter your name.";
+    }
     if (!EMAIL_RE.test(email.trim())) errors.email = "Enter a valid email address.";
     if (password.length < 8) errors.password = "Password must be at least 8 characters.";
     setFieldErrors(errors);
@@ -91,7 +101,7 @@ function AuthForm({
       if (mode === "login") {
         await signIn(email.trim(), password);
       } else {
-        await signUp(email.trim(), password);
+        await signUp(email.trim(), password, name.trim());
         setSignedUp(true);
         setPassword("");
       }
@@ -106,6 +116,29 @@ function AuthForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      {mode === "signup" && localAuth && (
+        <div className="space-y-2">
+          <Label htmlFor={`${mode}-name`}>Full name</Label>
+          <Input
+            id={`${mode}-name`}
+            type="text"
+            autoComplete="name"
+            placeholder="Your name"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              clearFieldError("name");
+            }}
+            aria-invalid={!!fieldErrors.name}
+            aria-describedby={fieldErrors.name ? `${mode}-name-error` : undefined}
+          />
+          {fieldErrors.name && (
+            <p id={`${mode}-name-error`} role="alert" className="text-xs text-destructive">
+              {fieldErrors.name}
+            </p>
+          )}
+        </div>
+      )}
       <div className="space-y-2">
         <Label htmlFor={`${mode}-email`}>Email</Label>
         <Input
@@ -178,7 +211,9 @@ function AuthForm({
       )}
       {signedUp && !serverError && (
         <p role="status" className="rounded-md bg-success-soft px-3 py-2 text-xs text-success">
-          Account created! Check your email to confirm, then sign in.
+          {localAuth
+            ? "Account created — you can sign in now."
+            : "Account created! Check your email to confirm, then sign in."}
         </p>
       )}
 
@@ -197,6 +232,10 @@ function LoginPage() {
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
   const showResetNotice = search.reset === "1" && tab === "login";
+  // Local (dev-only) accounts: offered when Supabase isn't configured.
+  // Google stays available when Supabase is configured (forced local mode).
+  const localAuth = isLocalAuthEnabled();
+  const googleAvailable = isSupabaseConfigured();
 
   if (!loading && user) {
     return <Navigate to={profile?.onboarding_completed ? "/" : "/onboarding"} />;
@@ -257,34 +296,52 @@ function LoginPage() {
               </TabsContent>
             </Tabs>
 
-            <div className="my-4 flex items-center gap-3">
-              <span className="h-px flex-1 bg-border" />
-              <span className="text-xs text-muted-foreground">or</span>
-              <span className="h-px flex-1 bg-border" />
-            </div>
-
-            {googleError && (
+            {localAuth && (
               <p
-                role="alert"
-                className="mb-3 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                role="note"
+                className="mt-4 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
               >
-                {googleError}
+                Local account — stored on this server only. Temporary sign-in until Google is set
+                up.
               </p>
             )}
-            <Button
-              type="button"
-              variant="outline"
-              className={`w-full ${pressable}`}
-              onClick={handleGoogle}
-              disabled={googleLoading || loading}
-            >
-              {googleLoading ? (
-                <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <GoogleIcon />
-              )}
-              Continue with Google
-            </Button>
+
+            {googleAvailable ? (
+              <>
+                <div className="my-4 flex items-center gap-3">
+                  <span className="h-px flex-1 bg-border" />
+                  <span className="text-xs text-muted-foreground">or</span>
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+
+                {googleError && (
+                  <p
+                    role="alert"
+                    className="mb-3 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                  >
+                    {googleError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`w-full ${pressable}`}
+                  onClick={handleGoogle}
+                  disabled={googleLoading || loading}
+                >
+                  {googleLoading ? (
+                    <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <GoogleIcon />
+                  )}
+                  Continue with Google
+                </Button>
+              </>
+            ) : (
+              <p className="mt-4 text-center text-xs text-muted-foreground">
+                Google sign-in isn&apos;t set up yet — use email above.
+              </p>
+            )}
           </div>
 
           {/* Immersive visual panel — decorative illustration of the product. */}
